@@ -30,7 +30,7 @@ extern "C" {
 #include <stdarg.h>
 #include <stdint.h>
 
-void _zlog(uint8_t, const char *, const uint32_t, const char * = "", ...);
+void _zlog(uint8_t, const char *, const uint32_t, const char *, ...);
 
 #define zlog(...)        (_zlog(0, __FUNCTION__, __LINE__, ##__VA_ARGS__))
 #define zlogWarn(...)    (_zlog(1, __FUNCTION__, __LINE__, ##__VA_ARGS__))
@@ -103,7 +103,7 @@ void _zlog(uint8_t type, const char * func, const uint32_t line, const char * st
 
     type = (type > 7) ? 7 : type;
     time_t now = time(NULL);
-    auto tpnow = localtime(&now);
+    struct tm * tpnow = localtime(&now);
     va_list args;
 
     if(!file)
@@ -115,7 +115,7 @@ void _zlog(uint8_t type, const char * func, const uint32_t line, const char * st
 
 #if ZLOG_ANSI_COLOR != 0
     static const char * tbAnsiEsc [] = { "0", "93", "91;1", "91;1;5;7", "2", "37;2", "2;3", "95;3;5;7"};
-    auto color = tbAnsiEsc[type];
+    const char * color = tbAnsiEsc[type];
     if(type == ZLOG_TRACE && !*str)
         color = tbAnsiEsc[7];
     it += sprintf (it, "\x1b[%sm\x1f", color);
