@@ -30,7 +30,7 @@ extern "C" {
 #include <stdarg.h>
 #include <stdint.h>
 
-void _zlog(uint8_t, const char *, const uint32_t, const char *, ...);
+zDECL void _zlog(uint8_t, const char *, const uint32_t, const char *, ...);
 
 #define zlog(...)        (_zlog(0, __FUNCTION__, __LINE__, ##__VA_ARGS__))
 #define zlogWarn(...)    (_zlog(1, __FUNCTION__, __LINE__, ##__VA_ARGS__))
@@ -83,6 +83,10 @@ zDECL void (*_zlogCallback)(const char *) zINIT(NULL);
 #define ZLOG_SEP "`"
 #endif
 
+#ifndef ZLOG_USE_FILE
+#define ZLOG_USE_FILE 1
+#endif
+
 #if ZLOG_SYSLOG == 1
 #include <syslog.h>
 #endif
@@ -96,6 +100,7 @@ static const uint8_t alertFlag = 0xC;
 void _zlog(uint8_t type, const char * func, const uint32_t line, const char * str, ...)
 {
     static FILE * file = NULL;
+    const static uint8_t skipLineLog = ZLOG_LOG | ZLOG_DEBUG | ZLOG_VERBOSE;
 
     char buff[ZLOG_LINE_MAXLENGTH];
     char * it = buff;
@@ -106,12 +111,14 @@ void _zlog(uint8_t type, const char * func, const uint32_t line, const char * st
     struct tm * tpnow = localtime(&now);
     va_list args;
 
+#if ZLOG_USE_FILE == 1
     if(!file)
     {
         char fname[128];
         strftime(fname, 128, ZLOG_FILE_FMT, tpnow);
         file = fopen(fname, "a+");
     }
+#endif
 
 #if ZLOG_ANSI_COLOR != 0
     static const char * tbAnsiEsc [] = { "0", "93", "91;1", "91;1;5;7", "2", "37;2", "2;3", "95;3;5;7"};
@@ -134,14 +141,19 @@ void _zlog(uint8_t type, const char * func, const uint32_t line, const char * st
     va_start(args, str);
     it += vsprintf(it, str, args);
     va_end(args);
-    it += sprintf (it, " " ZLOG_SEP "%s@L%u" ZLOG_SEP, func, line);
+    it += sprintf(it, " " ZLOG_SEP);
+    if((type & skipLineLog) == 0)
+        it += sprintf (it, "%s@L%u", func, line);
+    it += sprintf(it, ZLOG_SEP);
 
 #if ZLOG_SYSLOG == 1
     static uint8_t tbToSyslogPri[] = { 6, 5, 3, 2, 7, 7, 7, 7 };
     syslog(tbToSyslogPri[type], "%s", syslogIt);
 #endif
 
+#if ZLOG_USE_FILE == 1
     fprintf(file, "%s\n", fileIt);
+#endif
 
     if(_zlogCallback)
         _zlogCallback(fileIt);
