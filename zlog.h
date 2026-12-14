@@ -56,9 +56,11 @@ enum {
 #ifdef  ZLOG_NO_LINELOG
 #define ZLOG_CALL_ARGS(n) n
 #define ZLOG_DECL_ARGS uint8_t type
+#define ZLOG_VCALL_ARGS type
 #else
 #define ZLOG_CALL_ARGS(n) n ,__FUNCTION__, __LINE__
 #define ZLOG_DECL_ARGS uint8_t type, const char * func, const uint32_t line
+#define ZLOG_VCALL_ARGS type, func, line
 #endif
 #ifndef ZLOG_TIME_FMT
 #define ZLOG_TIME_FMT "%b %d %H:%M:%S"
@@ -66,7 +68,8 @@ enum {
 #ifndef ZLOG_FILE_FMT
 #define ZLOG_FILE_FMT "zlog_%y-%m-%d_%H-%M-%S.log"
 #endif
-zDECL void _zlog(ZLOG_DECL_ARGS, const char *, ...);
+zDECL void _zlog (ZLOG_DECL_ARGS, const char *, ...);
+zDECL void _zvlog(ZLOG_DECL_ARGS, const char *, va_list);
 
 #define zlog(...)        (_zlog(ZLOG_CALL_ARGS(0), ##__VA_ARGS__))
 #define zlogWarn(...)    (_zlog(ZLOG_CALL_ARGS(1), ##__VA_ARGS__))
@@ -76,6 +79,7 @@ zDECL void _zlog(ZLOG_DECL_ARGS, const char *, ...);
 #define zlogTrace(...)   (_zlog(ZLOG_CALL_ARGS(5), ##__VA_ARGS__))
 #define zlogVerbose(...) (_zlog(ZLOG_CALL_ARGS(6), ##__VA_ARGS__))
 #define zlogType(t, ...) (_zlog(ZLOG_CALL_ARGS(t), ##__VA_ARGS__))
+#define zvlogType(t, log, va) (_zvlog(ZLOG_CALL_ARGS(t), va))
 
 
 zDECL void (*_zlogCallback)(const char *) zINIT(NULL);
@@ -99,8 +103,15 @@ zDECL void (*_zlogCallback)(const char *) zINIT(NULL);
 #include <syslog.h>
 #endif
 
-
 void _zlog(ZLOG_DECL_ARGS, const char * str, ...)
+{
+    va_list args;
+    va_start(args, str);
+    _zvlog(ZLOG_VCALL_ARGS, str, args);
+    va_end(args);
+}
+
+void _zvlog(ZLOG_DECL_ARGS, const char * str, va_list args)
 {
     const time_t now = time(NULL);
     const struct tm * tpnow = localtime(&now);
@@ -116,7 +127,7 @@ void _zlog(ZLOG_DECL_ARGS, const char * str, ...)
     {
         strftime(buff, 256, ZLOG_FILE_FMT, tpnow);
         file = fopen(buff, "a+");
-        zlogVerbose("\n\nzLog v0.1 - by Arthur N. Guedes @ZillaStudios <o0|\nLog file created! %s", buff);
+        zlogVerbose("\nzLog v0.1 - by Arthur N. Guedes @ZillaStudios <o0|\n\nLog file created! %s\n", buff);
     }
 #endif
 #if    ZLOG_ANSI_COLOR != 0
@@ -136,12 +147,8 @@ void _zlog(ZLOG_DECL_ARGS, const char * str, ...)
 
     static const char * tbTypes[] = { "  LOG  ", "WARNING", " ERROR ", " FATAL ",
                                       " DEBUG ", " TRACE ", "VERBOSE", "  (!)  "};
-    it += sprintf(it, "%s" ZLOG_SEP " ", tbTypes[type]);
-
-    va_list args;
-    va_start(args, str);
+    it += sprintf (it, "%s" ZLOG_SEP " ", tbTypes[type]);
     it += vsprintf(it, str, args);
-    va_end(args);
 
 #ifdef ZLOG_LOGLINE
     if((1 << type) & ZLOG_LOGLINE)
